@@ -36,7 +36,7 @@ const updateEmailQueueStatus = async ({
       tgr_status: tgr_status,
       ack_status: ack_status,
       status: status,
-      response: String(response || "").substring(0, 100),
+      response: String(response || ""),
       retry_count: retry_count,
     };
 

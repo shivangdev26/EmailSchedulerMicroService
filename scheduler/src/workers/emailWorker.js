@@ -1,4 +1,4 @@
-const { Worker, Queue, tryCatch } = require("bullmq");
+const { Worker, Queue, UnrecoverableError, tryCatch } = require("bullmq");
 const IORedis = require("ioredis");
 const { connection } = require("../bullmq");
 const emailQueueName = process.env.EMAIL_QUEUE_NAME || "email-scheduler";
@@ -2939,6 +2939,7 @@ const startEmailWorker = () => {
             })),
           });
 
+          let emailStatus = "SENT";
           let responseMessage = "Email sent successfully";
 
           if (!emailPayload.to.length) {
@@ -2954,6 +2955,7 @@ const startEmailWorker = () => {
                 Email_Event_Config_Id,
               },
             );
+            emailStatus = "FAILED";
             responseMessage = "Email Id was missing";
           } else {
             triggerLogger.info("Dispatching trigger email", {
@@ -2985,7 +2987,7 @@ const startEmailWorker = () => {
           }
 
           console.log(
-            `Calling updateEmailQueueStatus with status SENT (${responseMessage})...`,
+            `Calling updateEmailQueueStatus with status ${emailStatus} (${responseMessage})...`,
           );
           await updateEmailQueueStatus({
             token,
@@ -2993,7 +2995,7 @@ const startEmailWorker = () => {
             email_queue_id: Email_Event_Config_Id,
             ack_status: "Y",
             tgr_status: "Y",
-            status: "SENT",
+            status: emailStatus,
             dbName,
             EntityId,
             ChildId,
@@ -3003,6 +3005,10 @@ const startEmailWorker = () => {
             retry_count: job.attemptsMade,
             blApiUrl: domainData?.BLApiUrl,
           });
+
+          if (emailStatus === "FAILED") {
+            throw new UnrecoverableError(responseMessage);
+          }
 
           return;
         }
@@ -3052,7 +3058,7 @@ const startEmailWorker = () => {
           ChildId,
           CombinedIds,
         } = job.data;
-        if (Email_Event_Config_Id) {
+        if (Email_Event_Config_Id && !(err instanceof UnrecoverableError)) {
           try {
             console.log("Updating failure status in updateEmailQueueStatus...");
             const domainData = await fetchDomainData(dbName);
