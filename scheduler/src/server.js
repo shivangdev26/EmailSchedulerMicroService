@@ -121,6 +121,8 @@ const emailQueue = new Queue(emailQueueName, {
 
 const app = express();
 
+app.use(cors());
+
 app.use(
   express.json({
     limit: "10mb",
